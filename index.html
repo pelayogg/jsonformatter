@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JSON Formatter</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>{ }</text></svg>" />
+
+  <!-- CodeMirror 5 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/codemirror.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/addon/fold/foldgutter.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/codemirror.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/mode/javascript/javascript.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/addon/fold/foldcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/addon/fold/foldgutter.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/addon/fold/brace-fold.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/addon/edit/matchbrackets.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/addon/edit/closebrackets.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/addon/search/search.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/addon/search/searchcursor.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/addon/dialog/dialog.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/addon/dialog/dialog.min.css" />
+
+  <style>
+    /* ── Design tokens ──────────────────────────── */
+    :root {
+      --bg-app: #0f1117;
+      --bg-surface: #161822;
+      --bg-surface-raised: #1c1f2e;
+      --bg-input: #12141e;
+      --border: #2a2d3e;
+      --border-focus: #6366f1;
+      --text-primary: #e2e8f0;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent: #6366f1;
+      --accent-hover: #818cf8;
+      --accent-glow: rgba(99,102,241,.25);
+      --success: #22c55e;
+      --success-bg: rgba(34,197,94,.1);
+      --error: #ef4444;
+      --error-bg: rgba(239,68,68,.1);
+      --warning: #f59e0b;
+      --json-key: #93c5fd;
+      --json-string: #86efac;
+      --json-number: #fbbf24;
+      --json-bool: #c084fc;
+      --json-null: #f472b6;
+      --json-bracket: #94a3b8;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --shadow-sm: 0 1px 3px rgba(0,0,0,.3);
+      --shadow-md: 0 4px 16px rgba(0,0,0,.4);
+      --shadow-lg: 0 8px 32px rgba(0,0,0,.5);
+      --transition: .18s cubic-bezier(.4,0,.2,1);
+    }
+
+    /* ── Reset ───────────────────────────────── */
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg-app);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── App shell ──────────────────────────── */
+    #app {
+      display: flex; flex-direction: column; height: 100%;
+    }
+
+    /* ── Header ─────────────────────────────── */
+    header {
+      display: flex; align-items: center; gap: 16px;
+      height: 56px; padding: 0 20px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 10px;
+      font-weight: 700; font-size: 17px; letter-spacing: -.3px;
+      white-space: nowrap; user-select: none;
+    }
+    .brand-icon {
+      display: flex; align-items: center; justify-content: center;
+      width: 32px; height: 32px; border-radius: var(--radius-sm);
+      background: linear-gradient(135deg, var(--accent), #a78bfa);
+      font-size: 16px; font-weight: 800; color: #fff;
+      box-shadow: 0 2px 8px var(--accent-glow);
+    }
+    header .sep {
+      width: 1px; height: 24px; background: var(--border);
+    }
+
+    /* ── Action buttons (header) ─────────────── */
+    .actions {
+      display: flex; gap: 6px; flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 14px; border-radius: var(--radius-sm);
+      border: 1px solid var(--border); background: var(--bg-surface-raised);
+      color: var(--text-secondary); font-size: 12.5px; font-weight: 500;
+      cursor: pointer; transition: all var(--transition);
+      white-space: nowrap; user-select: none;
+    }
+    .btn:hover {
+      background: #262940; border-color: #3b3f56; color: var(--text-primary);
+      transform: translateY(-1px); box-shadow: var(--shadow-sm);
+    }
+    .btn:active { transform: translateY(0); }
+    .btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+    .btn.primary {
+      background: var(--accent); border-color: var(--accent);
+      color: #fff; font-weight: 600;
+    }
+    .btn.primary:hover {
+      background: var(--accent-hover); border-color: var(--accent-hover);
+      box-shadow: 0 4px 16px var(--accent-glow);
+    }
+    .btn.success { background: rgba(34,197,94,.15); border-color: rgba(34,197,94,.3); color: var(--success); }
+    .btn.success:hover { background: rgba(34,197,94,.25); }
+    .btn.danger { background: rgba(239,68,68,.1); border-color: rgba(239,68,68,.25); color: var(--error); }
+    .btn.danger:hover { background: rgba(239,68,68,.2); }
+
+    .header-right {
+      margin-left: auto; display: flex; align-items: center; gap: 8px;
+    }
+    .indent-select {
+      padding: 5px 8px; border-radius: var(--radius-sm);
+      border: 1px solid var(--border); background: var(--bg-surface-raised);
+      color: var(--text-secondary); font-size: 12px; cursor: pointer;
+      font-family: inherit;
+    }
+    .indent-select:focus { outline: none; border-color: var(--border-focus); }
+
+    /* ── Main layout ────────────────────────── */
+    main {
+      display: flex; flex: 1; overflow: hidden;
+    }
+
+    /* ── Panes ───────────────────────────────── */
+    .pane {
+      display: flex; flex-direction: column; overflow: hidden;
+      background: var(--bg-surface);
+    }
+    #input-pane { width: 50%; min-width: 250px; }
+    #output-pane { flex: 1; min-width: 250px; }
+
+    .pane-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 14px; height: 38px;
+      background: var(--bg-surface-raised);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .pane-title {
+      font-size: 11.5px; font-weight: 600; text-transform: uppercase;
+      letter-spacing: .8px; color: var(--text-muted);
+    }
+    .pane-actions { display: flex; gap: 4px; }
+    .pane-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 28px; height: 28px; border-radius: var(--radius-sm);
+      border: none; background: transparent; color: var(--text-muted);
+      cursor: pointer; transition: all var(--transition);
+    }
+    .pane-btn:hover { background: rgba(255,255,255,.06); color: var(--text-primary); }
+    .pane-btn svg { width: 14px; height: 14px; }
+    .pane-btn[title]::after { content: none; }
+
+    .pane-body { flex: 1; overflow: hidden; position: relative; }
+
+    /* ── Resize handle ──────────────────────── */
+    #resize-handle {
+      width: 6px; cursor: col-resize; background: var(--border);
+      flex-shrink: 0; transition: background var(--transition);
+      position: relative;
+    }
+    #resize-handle::after {
+      content: ''; position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 2px; height: 40px; border-radius: 2px;
+      background: var(--text-muted); opacity: 0;
+      transition: opacity var(--transition);
+    }
+    #resize-handle:hover { background: var(--accent); }
+    #resize-handle:hover::after { opacity: .6; }
+
+    /* ── CodeMirror theme ───────────────────── */
+    .CodeMirror {
+      height: 100% !important; background: var(--bg-input) !important;
+      color: var(--text-primary) !important;
+      font-family: 'JetBrains Mono', 'Fira Code', 'Source Code Pro', 'Cascadia Code', monospace;
+      font-size: 13px; line-height: 1.6;
+    }
+    .CodeMirror-gutters {
+      background: var(--bg-input) !important;
+      border-right: 1px solid var(--border) !important;
+    }
+    .CodeMirror-linenumber { color: var(--text-muted) !important; font-size: 11px; }
+    .CodeMirror-cursor { border-left-color: var(--accent) !important; }
+    .CodeMirror-selected { background: rgba(99,102,241,.2) !important; }
+    .CodeMirror-focused .CodeMirror-selected { background: rgba(99,102,241,.3) !important; }
+    .CodeMirror-matchingbracket {
+      color: var(--accent) !important; font-weight: 700;
+      text-decoration: underline; background: rgba(99,102,241,.15) !important;
+    }
+    .CodeMirror-foldgutter { width: 16px !important; }
+    .CodeMirror-foldgutter-open,
+    .CodeMirror-foldgutter-folded { color: var(--text-muted) !important; }
+    .CodeMirror-foldgutter-open::after { content: '▾'; }
+    .CodeMirror-foldgutter-folded::after { content: '▸'; }
+    .cm-s-default .cm-string { color: var(--json-string) !important; }
+    .cm-s-default .cm-number { color: var(--json-number) !important; }
+    .cm-s-default .cm-atom { color: var(--json-bool) !important; }
+    .cm-s-default .cm-property { color: var(--json-key) !important; }
+    .cm-s-default .cm-bracket { color: var(--json-bracket) !important; }
+    .cm-s-default .cm-punctuation { color: var(--json-bracket) !important; }
+
+    /* ── Tree view ──────────────────────────── */
+    #tree-view {
+      padding: 16px; overflow: auto; height: 100%;
+      font-family: 'JetBrains Mono', 'Fira Code', monospace;
+      font-size: 13px; line-height: 1.7;
+    }
+
+    .tree-node { position: relative; }
+    .tree-row {
+      display: flex; align-items: baseline; gap: 4px;
+      padding: 1px 6px; border-radius: 4px;
+      transition: background var(--transition);
+      cursor: default;
+    }
+    .tree-row:hover { background: rgba(255,255,255,.03); }
+    .tree-toggle {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 18px; height: 18px; border: none; background: none;
+      color: var(--text-muted); cursor: pointer; font-size: 10px;
+      border-radius: 3px; transition: all var(--transition); flex-shrink: 0;
+    }
+    .tree-toggle:hover { background: rgba(255,255,255,.08); color: var(--text-primary); }
+    .tree-toggle.collapsed { transform: rotate(-90deg); }
+    .tree-key { color: var(--json-key); font-weight: 500; }
+    .tree-colon { color: var(--text-muted); margin: 0 4px; }
+    .tree-string { color: var(--json-string); }
+    .tree-number { color: var(--json-number); }
+    .tree-boolean { color: var(--json-bool); font-style: italic; }
+    .tree-null { color: var(--json-null); font-style: italic; }
+    .tree-bracket { color: var(--json-bracket); font-weight: 500; }
+    .tree-size {
+      color: var(--text-muted); font-size: 11px; margin-left: 6px;
+      background: rgba(255,255,255,.04); padding: 0 6px; border-radius: 10px;
+    }
+    .tree-children {
+      margin-left: 20px;
+      border-left: 1px solid rgba(255,255,255,.06);
+      padding-left: 4px;
+    }
+    .tree-children.collapsed { display: none; }
+    .tree-comma { color: var(--text-muted); }
+    .tree-ellipsis {
+      color: var(--text-muted); font-style: italic; font-size: 11px;
+      cursor: pointer; padding: 0 4px;
+    }
+    .tree-ellipsis:hover { color: var(--accent); }
+    .tree-string .str-content {
+      max-width: 500px; display: inline-block;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      vertical-align: bottom;
+    }
+
+    /* ── View tabs ──────────────────────────── */
+    .view-tabs {
+      display: flex; gap: 2px;
+    }
+    .view-tab {
+      padding: 4px 10px; border-radius: var(--radius-sm);
+      border: none; background: transparent;
+      color: var(--text-muted); font-size: 11px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: .5px;
+      cursor: pointer; transition: all var(--transition);
+    }
+    .view-tab:hover { color: var(--text-secondary); background: rgba(255,255,255,.04); }
+    .view-tab.active {
+      color: var(--accent); background: var(--accent-glow);
+    }
+
+    /* ── Formatted code output ──────────────── */
+    #formatted-output {
+      display: none; height: 100%; overflow: hidden;
+    }
+
+    /* ── Status bar ─────────────────────────── */
+    #status-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 28px; padding: 0 16px;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border);
+      font-size: 11px; color: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .status-left, .status-right {
+      display: flex; align-items: center; gap: 14px;
+    }
+    .status-item { display: flex; align-items: center; gap: 4px; }
+    .status-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--text-muted);
+    }
+    .status-dot.valid { background: var(--success); box-shadow: 0 0 6px rgba(34,197,94,.4); }
+    .status-dot.invalid { background: var(--error); box-shadow: 0 0 6px rgba(239,68,68,.4); }
+
+    /* ── Toast ───────────────────────────────── */
+    #toast {
+      position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%) translateY(20px);
+      padding: 10px 20px; border-radius: var(--radius-md);
+      background: var(--bg-surface-raised); border: 1px solid var(--border);
+      color: var(--text-primary); font-size: 13px; font-weight: 500;
+      box-shadow: var(--shadow-lg); opacity: 0;
+      transition: all .3s cubic-bezier(.4,0,.2,1);
+      pointer-events: none; z-index: 100;
+    }
+    #toast.show {
+      opacity: 1; transform: translateX(-50%) translateY(0);
+    }
+
+    /* ── File input hidden ──────────────────── */
+    #file-input { display: none; }
+
+    /* ── Drag overlay ───────────────────────── */
+    .drop-overlay {
+      display: none; position: absolute; inset: 0; z-index: 20;
+      background: rgba(99,102,241,.08); border: 2px dashed var(--accent);
+      border-radius: var(--radius-md);
+      align-items: center; justify-content: center;
+      font-size: 15px; color: var(--accent); font-weight: 600;
+      pointer-events: none;
+    }
+    .drop-overlay.active { display: flex; }
+
+    /* ── Error panel ────────────────────────── */
+    #error-panel {
+      display: none; padding: 16px;
+      overflow: auto; height: 100%;
+    }
+    .error-card {
+      background: var(--error-bg); border: 1px solid rgba(239,68,68,.2);
+      border-radius: var(--radius-md); padding: 16px;
+    }
+    .error-title {
+      display: flex; align-items: center; gap: 8px;
+      color: var(--error); font-weight: 600; font-size: 14px;
+      margin-bottom: 8px;
+    }
+    .error-title svg { width: 18px; height: 18px; }
+    .error-message {
+      font-family: 'JetBrains Mono', monospace; font-size: 12.5px;
+      color: var(--text-secondary); line-height: 1.6;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .error-pos {
+      margin-top: 10px; font-size: 11px; color: var(--text-muted);
+      display: flex; gap: 12px;
+    }
+    .error-pos span { background: rgba(255,255,255,.04); padding: 2px 8px; border-radius: 4px; }
+
+    /* ── Responsive ─────────────────────────── */
+    @media (max-width: 768px) {
+      main { flex-direction: column; }
+      #input-pane, #output-pane { width: 100% !important; min-height: 250px; }
+      #resize-handle { width: 100%; height: 6px; cursor: row-resize; }
+      .actions { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="app">
+  <!-- Header -->
+  <header>
+    <div class="brand">
+      <div class="brand-icon">{ }</div>
+      <span>JSON Formatter</span>
+    </div>
+    <span class="sep"></span>
+    <div class="actions">
+      <button class="btn primary" id="btn-format" title="Beautify JSON (Ctrl+Shift+F)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h10M4 18h16"/></svg>
+        Format
+      </button>
+      <button class="btn" id="btn-minify" title="Minify JSON">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h16"/></svg>
+        Minify
+      </button>
+      <button class="btn" id="btn-fix" title="Try to fix common JSON errors">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        Fix JSON
+      </button>
+      <button class="btn" id="btn-sort" title="Sort object keys alphabetically">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h8M3 12h5M3 18h3M16 4v16M16 20l-3-3M16 20l3-3"/></svg>
+        Sort Keys
+      </button>
+      <span class="sep" style="margin:0 4px"></span>
+      <button class="btn" id="btn-import" title="Import file">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+        Import
+      </button>
+      <button class="btn danger" id="btn-clear" title="Clear editor">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        Clear
+      </button>
+    </div>
+    <div class="header-right">
+      <label style="font-size:11px;color:var(--text-muted);margin-right:2px">Indent:</label>
+      <select class="indent-select" id="indent-select">
+        <option value="2" selected>2 spaces</option>
+        <option value="4">4 spaces</option>
+        <option value="tab">Tab</option>
+      </select>
+      <button class="btn" id="btn-sample" title="Load sample JSON">Sample</button>
+    </div>
+  </header>
+
+  <!-- Main -->
+  <main>
+    <!-- Input pane -->
+    <div class="pane" id="input-pane">
+      <div class="pane-header">
+        <span class="pane-title">Input</span>
+        <div class="pane-actions">
+          <button class="pane-btn" id="btn-paste" title="Paste from clipboard">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+          </button>
+          <button class="pane-btn" id="btn-copy-input" title="Copy input">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="pane-body">
+        <div class="drop-overlay" id="drop-overlay">Drop JSON file here</div>
+        <textarea id="editor"></textarea>
+      </div>
+    </div>
+
+    <!-- Resize -->
+    <div id="resize-handle"></div>
+
+    <!-- Output pane -->
+    <div class="pane" id="output-pane">
+      <div class="pane-header">
+        <div class="view-tabs">
+          <button class="view-tab active" data-view="tree">Tree</button>
+          <button class="view-tab" data-view="formatted">Formatted</button>
+        </div>
+        <div class="pane-actions">
+          <button class="pane-btn" id="btn-expand-all" title="Expand all nodes">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 13l5 5 5-5M7 6l5 5 5-5"/></svg>
+          </button>
+          <button class="pane-btn" id="btn-collapse-all" title="Collapse all nodes">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 11l-5-5-5 5M17 18l-5-5-5 5"/></svg>
+          </button>
+          <button class="pane-btn" id="btn-copy-output" title="Copy output">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="pane-body">
+        <div id="tree-view"></div>
+        <div id="formatted-output"></div>
+        <div id="error-panel"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Status bar -->
+  <div id="status-bar">
+    <div class="status-left">
+      <div class="status-item"><span class="status-dot" id="status-dot"></span><span id="status-text">Ready</span></div>
+    </div>
+    <div class="status-right">
+      <span id="stat-size" class="status-item"></span>
+      <span id="stat-lines" class="status-item"></span>
+      <span id="stat-depth" class="status-item"></span>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="file-input" accept=".json,.jsonl,.geojson,.json5,.txt" />
+<div id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ── Sample JSON ─────────────────────────────
+  const SAMPLE = {
+    "name": "JSON Formatter",
+    "version": "1.0.0",
+    "description": "A powerful JSON formatting and visualization tool",
+    "features": [
+      "Syntax highlighting",
+      "Tree view with collapsible nodes",
+      "Format & minify",
+      "Sort keys alphabetically",
+      "Auto-fix common JSON errors",
+      "Import files via drag & drop",
+      "Keyboard shortcuts"
+    ],
+    "config": {
+      "defaultIndent": 2,
+      "maxDepth": null,
+      "theme": "dark",
+      "autoFormat": true
+    },
+    "stats": {
+      "users": 42000,
+      "rating": 4.8,
+      "isOpenSource": true,
+      "license": "MIT"
+    },
+    "links": {
+      "homepage": "https://pelayogg.github.io/jsonformatter/",
+      "repository": "https://github.com/pelayogg/jsonformatter"
+    },
+    "contributors": [
+      { "name": "Alice", "role": "designer", "active": true },
+      { "name": "Bob", "role": "developer", "active": true },
+      { "name": "Charlie", "role": "tester", "active": false }
+    ],
+    "tags": ["json", "formatter", "viewer", "developer-tools"],
+    "updatedAt": "2026-05-05T12:00:00Z"
+  };
+
+  // ── Elements ────────────────────────────────
+  var treeView = document.getElementById("tree-view");
+  var formattedOutput = document.getElementById("formatted-output");
+  var errorPanel = document.getElementById("error-panel");
+  var statusDot = document.getElementById("status-dot");
+  var statusText = document.getElementById("status-text");
+  var statSize = document.getElementById("stat-size");
+  var statLines = document.getElementById("stat-lines");
+  var statDepth = document.getElementById("stat-depth");
+  var toastEl = document.getElementById("toast");
+  var fileInput = document.getElementById("file-input");
+  var dropOverlay = document.getElementById("drop-overlay");
+  var inputPane = document.getElementById("input-pane");
+  var resizeHandle = document.getElementById("resize-handle");
+  var indentSelect = document.getElementById("indent-select");
+
+  // ── CodeMirror ──────────────────────────────
+  var cm = CodeMirror.fromTextArea(document.getElementById("editor"), {
+    mode: { name: "javascript", json: true },
+    lineNumbers: true,
+    matchBrackets: true,
+    autoCloseBrackets: true,
+    foldGutter: true,
+    gutters: ["CodeMirror-linenumbers", "CodeMirror-foldgutter"],
+    tabSize: 2,
+    indentWithTabs: false,
+    lineWrapping: false,
+    placeholder: "Paste your JSON here…"
+  });
+
+  var formattedCM = null;
+  var currentView = "tree";
+  var lastParsed = null;
+  var debounce = null;
+
+  // ── Indent helper ───────────────────────────
+  function getIndent() {
+    var v = indentSelect.value;
+    return v === "tab" ? "\t" : parseInt(v, 10);
+  }
+
+  // ── Parse & render on change ────────────────
+  cm.on("change", function () {
+    clearTimeout(debounce);
+    debounce = setTimeout(processJSON, 400);
+  });
+
+  function processJSON() {
+    var raw = cm.getValue().trim();
+    updateInputStats(raw);
+    if (!raw) {
+      showEmpty();
+      return;
+    }
+    try {
+      var parsed = JSON.parse(raw);
+      lastParsed = parsed;
+      setStatus("valid", "Valid JSON");
+      showView(currentView, parsed, raw);
+    } catch (e) {
+      lastParsed = null;
+      setStatus("invalid", "Invalid JSON");
+      showError(e, raw);
+    }
+  }
+
+  function showView(view, parsed, raw) {
+    errorPanel.style.display = "none";
+    if (view === "tree") {
+      treeView.style.display = "";
+      formattedOutput.style.display = "none";
+      renderTree(parsed);
+    } else {
+      treeView.style.display = "none";
+      formattedOutput.style.display = "";
+      renderFormatted(parsed);
+    }
+  }
+
+  function showEmpty() {
+    lastParsed = null;
+    setStatus("neutral", "Ready");
+    treeView.innerHTML = '<div style="color:var(--text-muted);padding:40px;text-align:center;font-size:14px;">Paste or type JSON in the editor to begin</div>';
+    errorPanel.style.display = "none";
+  }
+
+  function showError(err, raw) {
+    treeView.style.display = "none";
+    formattedOutput.style.display = "none";
+    errorPanel.style.display = "";
+
+    var posInfo = extractErrorPosition(err, raw);
+    var html = '<div class="error-card">';
+    html += '<div class="error-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>JSON Parse Error</div>';
+    html += '<div class="error-message">' + escapeHTML(err.message) + '</div>';
+    if (posInfo) {
+      html += '<div class="error-pos">';
+      if (posInfo.line != null) html += '<span>Line ' + posInfo.line + '</span>';
+      if (posInfo.col != null) html += '<span>Column ' + posInfo.col + '</span>';
+      html += '</div>';
+    }
+    html += '</div>';
+    errorPanel.innerHTML = html;
+  }
+
+  function extractErrorPosition(err, raw) {
+    var m = err.message.match(/position\s+(\d+)/i);
+    if (!m) return null;
+    var pos = parseInt(m[1], 10);
+    var lines = raw.substring(0, pos).split("\n");
+    return { line: lines.length, col: lines[lines.length - 1].length + 1 };
+  }
+
+  // ── Status helpers ──────────────────────────
+  function setStatus(type, text) {
+    statusDot.className = "status-dot" + (type === "valid" ? " valid" : type === "invalid" ? " invalid" : "");
+    statusText.textContent = text;
+  }
+
+  function updateInputStats(raw) {
+    var bytes = new Blob([raw]).size;
+    var lines = raw ? raw.split("\n").length : 0;
+    statSize.textContent = formatBytes(bytes);
+    statLines.textContent = lines + " lines";
+    if (lastParsed != null) {
+      statDepth.textContent = "Depth " + getDepth(lastParsed);
+    } else {
+      statDepth.textContent = "";
+    }
+  }
+
+  function formatBytes(b) {
+    if (b < 1024) return b + " B";
+    if (b < 1024*1024) return (b/1024).toFixed(1) + " KB";
+    return (b/(1024*1024)).toFixed(2) + " MB";
+  }
+
+  function getDepth(obj) {
+    if (obj === null || typeof obj !== "object") return 0;
+    var d = 0;
+    var keys = Array.isArray(obj) ? obj : Object.values(obj);
+    for (var i = 0; i < keys.length; i++) {
+      var child = Array.isArray(obj) ? keys[i] : keys[i];
+      d = Math.max(d, getDepth(child));
+    }
+    return d + 1;
+  }
+
+  // ── Tree view ───────────────────────────────
+  function renderTree(data) {
+    treeView.innerHTML = "";
+    var frag = document.createDocumentFragment();
+    buildTreeNode(frag, null, data, false, 0);
+    treeView.appendChild(frag);
+  }
+
+  function buildTreeNode(parent, key, value, isLast, depth) {
+    var node = document.createElement("div");
+    node.className = "tree-node";
+
+    if (value !== null && typeof value === "object") {
+      var isArr = Array.isArray(value);
+      var entries = isArr ? value : Object.entries(value);
+      var count = isArr ? value.length : Object.keys(value).length;
+      var openBracket = isArr ? "[" : "{";
+      var closeBracket = isArr ? "]" : "}";
+
+      // Header row
+      var row = document.createElement("div");
+      row.className = "tree-row";
+
+      var toggle = document.createElement("button");
+      toggle.className = "tree-toggle";
+      toggle.textContent = "▾";
+      row.appendChild(toggle);
+
+      if (key !== null) {
+        row.appendChild(makeSpan("tree-key", '"' + escapeHTML(String(key)) + '"'));
+        row.appendChild(makeSpan("tree-colon", ":"));
+      }
+      row.appendChild(makeSpan("tree-bracket", openBracket));
+      var sizeSpan = makeSpan("tree-size", count + (count === 1 ? " item" : " items"));
+      row.appendChild(sizeSpan);
+
+      node.appendChild(row);
+
+      // Children container
+      var children = document.createElement("div");
+      children.className = "tree-children";
+
+      if (isArr) {
+        for (var i = 0; i < value.length; i++) {
+          buildTreeNode(children, i, value[i], i === value.length - 1, depth + 1);
+        }
+      } else {
+        var keys = Object.keys(value);
+        for (var j = 0; j < keys.length; j++) {
+          buildTreeNode(children, keys[j], value[keys[j]], j === keys.length - 1, depth + 1);
+        }
+      }
+      node.appendChild(children);
+
+      // Close bracket row
+      var closeRow = document.createElement("div");
+      closeRow.className = "tree-row";
+      closeRow.style.paddingLeft = "24px";
+      closeRow.appendChild(makeSpan("tree-bracket", closeBracket));
+      if (!isLast) closeRow.appendChild(makeSpan("tree-comma", ","));
+      node.appendChild(closeRow);
+
+      // Toggle collapse
+      var collapsed = false;
+      toggle.addEventListener("click", function () {
+        collapsed = !collapsed;
+        toggle.classList.toggle("collapsed", collapsed);
+        children.classList.toggle("collapsed", collapsed);
+        closeRow.style.display = collapsed ? "none" : "";
+        sizeSpan.style.display = collapsed ? "" : "";
+        if (collapsed) {
+          // Show inline preview
+          sizeSpan.textContent = count + (count === 1 ? " item" : " items");
+        }
+      });
+
+      // Collapse deep nodes by default
+      if (depth >= 3) {
+        collapsed = true;
+        toggle.classList.add("collapsed");
+        children.classList.add("collapsed");
+        closeRow.style.display = "none";
+      }
+    } else {
+      // Leaf node
+      var leafRow = document.createElement("div");
+      leafRow.className = "tree-row";
+      leafRow.innerHTML = '<span style="width:18px;display:inline-block"></span>';
+
+      if (key !== null && typeof key === "string" && !/^\d+$/.test(key)) {
+        leafRow.appendChild(makeSpan("tree-key", '"' + escapeHTML(key) + '"'));
+        leafRow.appendChild(makeSpan("tree-colon", ":"));
+      } else if (key !== null) {
+        leafRow.appendChild(makeSpan("tree-key tree-number", String(key)));
+        leafRow.appendChild(makeSpan("tree-colon", ":"));
+      }
+
+      if (value === null) {
+        leafRow.appendChild(makeSpan("tree-null", "null"));
+      } else if (typeof value === "boolean") {
+        leafRow.appendChild(makeSpan("tree-boolean", String(value)));
+      } else if (typeof value === "number") {
+        leafRow.appendChild(makeSpan("tree-number", String(value)));
+      } else {
+        var strSpan = makeSpan("tree-string", '"' + escapeHTML(String(value)) + '"');
+        leafRow.appendChild(strSpan);
+      }
+      if (!isLast) leafRow.appendChild(makeSpan("tree-comma", ","));
+      node.appendChild(leafRow);
+    }
+
+    parent.appendChild(node);
+  }
+
+  function makeSpan(cls, text) {
+    var s = document.createElement("span");
+    s.className = cls;
+    s.textContent = text;
+    return s;
+  }
+
+  // ── Formatted code view ─────────────────────
+  function renderFormatted(data) {
+    var indent = getIndent();
+    var formatted = JSON.stringify(data, null, indent);
+
+    if (!formattedCM) {
+      formattedCM = CodeMirror(formattedOutput, {
+        value: formatted,
+        mode: { name: "javascript", json: true },
+        lineNumbers: true,
+        readOnly: true,
+        matchBrackets: true,
+        foldGutter: true,
+        gutters: ["CodeMirror-linenumbers", "CodeMirror-foldgutter"],
+        lineWrapping: false
+      });
+    } else {
+      formattedCM.setValue(formatted);
+    }
+    setTimeout(function () { formattedCM.refresh(); }, 10);
+  }
+
+  // ── View tab switching ──────────────────────
+  document.querySelectorAll(".view-tab").forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      document.querySelectorAll(".view-tab").forEach(function (t) { t.classList.remove("active"); });
+      tab.classList.add("active");
+      currentView = tab.dataset.view;
+      if (lastParsed != null) {
+        showView(currentView, lastParsed, cm.getValue());
+      }
+    });
+  });
+
+  // ── Actions ─────────────────────────────────
+  document.getElementById("btn-format").addEventListener("click", function () {
+    doFormat();
+  });
+
+  function doFormat() {
+    var raw = cm.getValue().trim();
+    if (!raw) return;
+    try {
+      var parsed = JSON.parse(raw);
+      var indent = getIndent();
+      cm.setValue(JSON.stringify(parsed, null, indent));
+      toast("Formatted!");
+    } catch (e) {
+      toast("Cannot format — invalid JSON", true);
+    }
+  }
+
+  document.getElementById("btn-minify").addEventListener("click", function () {
+    var raw = cm.getValue().trim();
+    if (!raw) return;
+    try {
+      var parsed = JSON.parse(raw);
+      cm.setValue(JSON.stringify(parsed));
+      toast("Minified!");
+    } catch (e) {
+      toast("Cannot minify — invalid JSON", true);
+    }
+  });
+
+  document.getElementById("btn-sort").addEventListener("click", function () {
+    var raw = cm.getValue().trim();
+    if (!raw) return;
+    try {
+      var parsed = JSON.parse(raw);
+      var sorted = sortKeys(parsed);
+      var indent = getIndent();
+      cm.setValue(JSON.stringify(sorted, null, indent));
+      toast("Keys sorted!");
+    } catch (e) {
+      toast("Cannot sort — invalid JSON", true);
+    }
+  });
+
+  function sortKeys(obj) {
+    if (Array.isArray(obj)) return obj.map(sortKeys);
+    if (obj !== null && typeof obj === "object") {
+      var sorted = {};
+      Object.keys(obj).sort().forEach(function (k) {
+        sorted[k] = sortKeys(obj[k]);
+      });
+      return sorted;
+    }
+    return obj;
+  }
+
+  document.getElementById("btn-fix").addEventListener("click", function () {
+    var raw = cm.getValue().trim();
+    if (!raw) { toast("Nothing to fix"); return; }
+    try {
+      JSON.parse(raw);
+      toast("JSON is already valid!");
+      return;
+    } catch (e) { /* needs fixing */ }
+
+    var fixed = tryFixJSON(raw);
+    if (fixed !== null) {
+      try {
+        var indent = getIndent();
+        cm.setValue(JSON.stringify(JSON.parse(fixed), null, indent));
+        toast("JSON fixed & formatted!");
+      } catch (e2) {
+        toast("Could not auto-fix this JSON", true);
+      }
+    } else {
+      toast("Could not auto-fix this JSON", true);
+    }
+  });
+
+  function tryFixJSON(raw) {
+    var s = raw;
+    // Remove trailing commas before } or ]
+    s = s.replace(/,\s*([}\]])/g, "$1");
+    // Replace single quotes with double quotes (simplistic)
+    s = s.replace(/'/g, '"');
+    // Add missing quotes around unquoted keys
+    s = s.replace(/(\{|,)\s*([a-zA-Z_$][a-zA-Z0-9_$]*)\s*:/g, '$1"$2":');
+    // Remove JS-style comments
+    s = s.replace(/\/\/.*$/gm, "");
+    s = s.replace(/\/\*[\s\S]*?\*\//g, "");
+    try { JSON.parse(s); return s; } catch (e) { return null; }
+  }
+
+  document.getElementById("btn-clear").addEventListener("click", function () {
+    cm.setValue("");
+    toast("Cleared");
+  });
+
+  document.getElementById("btn-sample").addEventListener("click", function () {
+    var indent = getIndent();
+    cm.setValue(JSON.stringify(SAMPLE, null, indent));
+  });
+
+  // ── Copy buttons ────────────────────────────
+  document.getElementById("btn-copy-input").addEventListener("click", function () {
+    copyText(cm.getValue());
+  });
+
+  document.getElementById("btn-copy-output").addEventListener("click", function () {
+    if (lastParsed != null) {
+      var indent = getIndent();
+      copyText(JSON.stringify(lastParsed, null, indent));
+    } else {
+      toast("No valid JSON to copy", true);
+    }
+  });
+
+  document.getElementById("btn-paste").addEventListener("click", function () {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then(function (text) {
+        cm.setValue(text);
+        toast("Pasted from clipboard");
+      }).catch(function () {
+        toast("Cannot read clipboard", true);
+      });
+    } else {
+      toast("Clipboard API not available", true);
+    }
+  });
+
+  function copyText(text) {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).then(function () {
+        toast("Copied to clipboard!");
+      });
+    }
+  }
+
+  // ── Expand / Collapse all ───────────────────
+  document.getElementById("btn-expand-all").addEventListener("click", function () {
+    treeView.querySelectorAll(".tree-toggle.collapsed").forEach(function (t) { t.click(); });
+  });
+
+  document.getElementById("btn-collapse-all").addEventListener("click", function () {
+    treeView.querySelectorAll(".tree-toggle:not(.collapsed)").forEach(function (t) { t.click(); });
+  });
+
+  // ── Import file ─────────────────────────────
+  document.getElementById("btn-import").addEventListener("click", function () {
+    fileInput.click();
+  });
+  fileInput.addEventListener("change", function () {
+    var file = fileInput.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () { cm.setValue(reader.result); toast("Loaded " + file.name); };
+    reader.readAsText(file);
+    fileInput.value = "";
+  });
+
+  // ── Drag & drop ─────────────────────────────
+  var dragCount = 0;
+  var paneBody = inputPane.querySelector(".pane-body");
+  paneBody.addEventListener("dragenter", function (e) {
+    e.preventDefault(); dragCount++; dropOverlay.classList.add("active");
+  });
+  paneBody.addEventListener("dragleave", function () {
+    dragCount--; if (dragCount <= 0) { dragCount = 0; dropOverlay.classList.remove("active"); }
+  });
+  paneBody.addEventListener("dragover", function (e) { e.preventDefault(); });
+  paneBody.addEventListener("drop", function (e) {
+    e.preventDefault(); dragCount = 0; dropOverlay.classList.remove("active");
+    var file = e.dataTransfer.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () { cm.setValue(reader.result); toast("Loaded " + file.name); };
+    reader.readAsText(file);
+  });
+
+  // ── Resize handle ──────────────────────────
+  (function () {
+    var dragging = false;
+    resizeHandle.addEventListener("mousedown", function (e) {
+      e.preventDefault(); dragging = true;
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+    });
+    window.addEventListener("mousemove", function (e) {
+      if (!dragging) return;
+      var rect = inputPane.parentElement.getBoundingClientRect();
+      var newW = e.clientX - rect.left;
+      var minW = 250, maxW = window.innerWidth - 300;
+      inputPane.style.width = Math.max(minW, Math.min(maxW, newW)) + "px";
+      cm.refresh();
+      if (formattedCM) formattedCM.refresh();
+    });
+    window.addEventListener("mouseup", function () {
+      if (dragging) { dragging = false; document.body.style.cursor = ""; document.body.style.userSelect = ""; }
+    });
+  })();
+
+  // ── Keyboard shortcuts ──────────────────────
+  document.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === "F") {
+      e.preventDefault(); doFormat();
+    }
+  });
+
+  // ── Toast ───────────────────────────────────
+  var toastTimer;
+  function toast(msg, isError) {
+    clearTimeout(toastTimer);
+    toastEl.textContent = (isError ? "✕ " : "✓ ") + msg;
+    toastEl.style.borderColor = isError ? "var(--error)" : "var(--success)";
+    toastEl.classList.add("show");
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 2200);
+  }
+
+  // ── Utilities ───────────────────────────────
+  function escapeHTML(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  // ── Indent change re-renders ────────────────
+  indentSelect.addEventListener("change", function () {
+    if (lastParsed != null) {
+      showView(currentView, lastParsed, cm.getValue());
+    }
+  });
+
+  // ── Init ────────────────────────────────────
+  cm.setValue(JSON.stringify(SAMPLE, null, 2));
+})();
+</script>
+</body>
+</html>
